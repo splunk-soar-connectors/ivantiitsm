@@ -11,8 +11,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from email.message import Message
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock
+from urllib.request import Request
 
 import httpx2
 import pytest
@@ -20,7 +23,7 @@ from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import MakeRequestParams, OnPollParams
 
 from src import app as connector
-from src.soap import SearchRule, clean_response
+from src.soap import HttpAuthenticated, LimitedHttpTransport, SearchRule, clean_response
 
 
 def test_user_result_preserves_legacy_datapath_and_custom_fields():
@@ -113,3 +116,23 @@ def test_make_request_uses_configured_key_preserves_query_and_does_not_follow_re
     result = connector.make_request.__wrapped__(param, asset)
     assert result.status_code == 302
     assert result.response_body == "redirect"
+
+
+def test_soap_transport_accepts_timeout_from_suds_post(monkeypatch):
+    read_response = Mock(return_value=BytesIO(b"<ok/>"))
+    monkeypatch.setattr(HttpAuthenticated, "u2open", read_response)
+    request = Request("https://ivanti.test/ServiceAPI/FRSHEATIntegration.asmx", data=b"<request/>")
+    response = LimitedHttpTransport().u2open(request, timeout=12)
+    assert response.read() == b"<ok/>"
+    read_response.assert_called_once_with(request, timeout=12)
+
+
+def test_soap_transport_reports_html_instead_of_parsing_it(monkeypatch):
+    response = BytesIO(b"<!doctype html><html><title>Maintenance Page</title></html>")
+    response.headers = Message()
+    response.headers["Content-Type"] = "text/html; charset=utf-8"
+    monkeypatch.setattr(HttpAuthenticated, "u2open", lambda *args, **kwargs: response)
+
+    with pytest.raises(ActionFailure, match="HTML page instead of the SOAP service description"):
+        LimitedHttpTransport().u2open(Request("https://ivanti.test/ServiceAPI/FRSHEATIntegration.asmx?wsdl"))
+    assert response.closed

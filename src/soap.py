@@ -25,20 +25,26 @@ from soar_sdk.exceptions import ActionFailure
 from suds.client import Client
 from suds.plugin import DocumentPlugin, MessagePlugin
 from suds.sudsobject import asdict
+from suds.transport import TransportError
 from suds.transport.http import HttpAuthenticated
 
 from .xml_validation import LimitedXmlResponse, reject_unsafe_xml_declarations
 
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+SOAP_USER_AGENT = "Splunk-SOAR-Ivanti-ITSM/SDK"
 MAX_XML_RESPONSE_BYTES = 16 * 1024 * 1024
 SENSITIVE_RESPONSE_FIELDS = frozenset({"internalauthpasswd", "tempinternalauthpassword"})
 
 
 class LimitedHttpTransport(HttpAuthenticated):
-    def u2open(self, request):
+    def u2open(self, request, timeout=None):
         try:
-            return LimitedXmlResponse(super().u2open(request), MAX_XML_RESPONSE_BYTES)
+            response = super().u2open(request, timeout=timeout)
+            if request.get_method() == "GET" and response.headers.get_content_type() == "text/html":
+                response.close()
+                raise ActionFailure("Ivanti ITSM returned an HTML page instead of the SOAP service description")
+            return LimitedXmlResponse(response, MAX_XML_RESPONSE_BYTES)
         except HTTPError as error:
             error.fp = LimitedXmlResponse(error.fp, MAX_XML_RESPONSE_BYTES)
             raise
@@ -105,9 +111,14 @@ class IvantiSoap:
                 plugins=[RejectUnsafeXmlPlugin()],
                 transport=LimitedHttpTransport(),
                 proxy=getproxies(),
+                headers={"User-Agent": SOAP_USER_AGENT},
             )
-        except Exception:
-            raise ActionFailure("Could not connect to the ITSM API endpoint") from None
+        except ActionFailure:
+            raise
+        except TransportError as exc:
+            raise ActionFailure(f"Could not download the ITSM SOAP service description (HTTP {exc.httpcode})") from None
+        except Exception as exc:
+            raise ActionFailure(f"Could not connect to the ITSM API endpoint ({type(exc).__name__})") from None
         response = self.call("Connect", username, password, self.tenant, "Admin")
         if not (session_key := response.get("sessionKey")):
             raise ActionFailure("Ivanti ITSM did not return a SOAP session key")
