@@ -1,7 +1,24 @@
+[project]
+name = "ivanti_itsm"
+version = "3.0.11"
+description = "This app integrates with Ivanti ITSM to provide ingestion and several ticketing actions"
+license = "Apache-2.0"
+requires-python = ">=3.13,<3.15"
+dependencies = [
+    "splunk-soar-sdk>=10.1.1,<11",
+    "suds-community>=1.2,<2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.soar.app]
+main_module = "src.app:app"
+
 # Ruff linting
 [tool.ruff]
 line-length = 145
-target-version = "py39"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = [ # Auto-fixable rules only
@@ -77,3 +94,6 @@ ignore-patterns = [
     "*.md",
     "*.svg"
 ]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' or sys_platform == 'darwin'"]

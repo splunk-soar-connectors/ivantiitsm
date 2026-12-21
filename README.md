@@ -4,9 +4,15 @@ Publisher: Splunk <br>
 Connector Version: 3.0.11 <br>
 Product Vendor: Ivanti <br>
 Product Name: ITSM <br>
-Minimum Product Version: 6.3.0
+Minimum Product Version: 7.0.0
 
 This app integrates with Ivanti ITSM to provide ingestion and several ticketing actions
+
+The existing ticket, user, and ingestion actions use Ivanti's SOAP API and the asset's username and password.
+
+**make request** uses the REST API key on the asset and sends requests to an Ivanti API path on the configured server. Enter a path beginning with `/api/`, for example `/api/odata/businessobject/incidents?$top=1`. Supply optional headers and request bodies as JSON objects. Query parameters can be a JSON object or a query string. The action returns the HTTP status code and response body, including for HTTP error responses. Test connectivity checks the SOAP credentials.
+
+Ivanti documents REST APIs for service requests, business-object relationships, quick actions, templates, and metadata. Use the methods and paths documented for your Ivanti version. [Ivanti ITSM REST APIs](https://help.ivanti.com/ht/help/en_US/ISM/2024/Admin-User/Content/Configure/API/Supported_APIs.htm)
 
 ### Configuration variables
 
@@ -19,23 +25,27 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 **password** | required | password | Password |
 **poll_now_ingestion_span** | required | numeric | Poll last n days for 'Poll Now' |
 **first_scheduled_ingestion_span** | required | numeric | Poll last n days for first scheduled polling |
+**rest_api_key** | optional | password | REST API key for make request |
 
 ### Supported Actions
 
-[test connectivity](#action-test-connectivity) - Validate the asset configuration for connectivity using supplied configuration <br>
+[test connectivity](#action-test-connectivity) - test connectivity <br>
 [create ticket](#action-create-ticket) - Create a new ticket <br>
 [update ticket](#action-update-ticket) - Update a ticket <br>
-[run query](#action-run-query) - Search for a text in resources <br>
-[on poll](#action-on-poll) - Ingest latest tickets <br>
+[run query](#action-run-query) - Search for incidents <br>
+[on poll](#action-on-poll) - Ingest latest tickets. <br>
 [get user](#action-get-user) - Get information about a user <br>
-[list users](#action-list-users) - List all users on system
+[list users](#action-list-users) - List all users on system <br>
+[make request](#action-make-request) - make request
 
 ## action: 'test connectivity'
 
-Validate the asset configuration for connectivity using supplied configuration
+test connectivity
 
 Type: **test** <br>
 Read only: **True**
+
+Basic test for app.
 
 #### Action Parameters
 
@@ -43,7 +53,12 @@ No parameters are required for this action
 
 #### Action Output
 
-No Output
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'create ticket'
 
@@ -52,7 +67,7 @@ Create a new ticket
 Type: **generic** <br>
 Read only: **False**
 
-Certain fields are required to create a ticket on Help Desk. Those fields are represented by the required parameters for this action.<br><br>The <b>customer</b> parameter takes a Customer Record ID, which can be found by running a <b>list users</b> or a <b>get user</b> action.<br><br>The <b>fields</b> parameter takes a JSON dictionary containing other fields and values that can be set during ticket creation. For example:<br>{<br> "Impact": "High"<br> "Urgency": "Medium"<br>}</pre><br><br>The <b>attachment</b> parameter takes a vault ID.
+Use list users or get user to find the customer record ID. Supply additional ticket fields as a JSON object and an optional attachment as a vault ID.
 
 #### Action Parameters
 
@@ -70,14 +85,15 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.attachment | string | `vault id` | cc502b80df6f5d8b67c267bccf1731061462a954 8e891bc0e42e3d5a76a746e07aed942cfb49889d |
-action_result.parameter.category | string | | Performance |
-action_result.parameter.customer | string | `ivanti user id` | 470CB45210464576A5B65977675352FB 7610BC8E033C47DDAD59441DFA2DE533 |
-action_result.parameter.description | string | | Very long loading times Created during an automated test |
-action_result.parameter.fields | string | | {"Impact":"High", "Urgency":"High"} {"Impact":"Low", "Urgency":"Low"} |
-action_result.parameter.service | string | | QA |
-action_result.parameter.summary | string | | The system is down Automated playbook ticket |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.summary | string | | |
+action_result.parameter.description | string | | |
+action_result.parameter.service | string | | |
+action_result.parameter.category | string | | |
+action_result.parameter.customer | string | `ivanti user id` | |
+action_result.parameter.fields | string | | |
+action_result.parameter.attachment | string | `vault id` | |
 action_result.data.\*.obj.Alias | string | | |
 action_result.data.\*.obj.BusinessObjectName | string | | Incident |
 action_result.data.\*.obj.FieldValues.ActualCategory | string | | Performance |
@@ -93,7 +109,6 @@ action_result.data.\*.obj.FieldValues.AlternateContactPhone | string | | |
 action_result.data.\*.obj.FieldValues.ApprovalStatus | string | | |
 action_result.data.\*.obj.FieldValues.Approver | string | `email` | test@phantom.us |
 action_result.data.\*.obj.FieldValues.Approver_Valid | string | `md5` | A0B25E3238B64CC1B517BAE9BC5E1D49 |
-action_result.data.\*.obj.FieldValues.Category | string | | Performance |
 action_result.data.\*.obj.FieldValues.Category_Valid | string | `md5` | EED0A6F2E7EC44229752AE20578F7DFD |
 action_result.data.\*.obj.FieldValues.CauseCode | string | | |
 action_result.data.\*.obj.FieldValues.CauseCode_Valid | string | | |
@@ -126,12 +141,10 @@ action_result.data.\*.obj.FieldValues.HRCaseLink_Category | string | | |
 action_result.data.\*.obj.FieldValues.HRCaseLink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.HoursOfOperation | string | | Weekly HOP |
 action_result.data.\*.obj.FieldValues.HoursOfOperation_Valid | string | `md5` | FF57246B2E0047D193C1AEC1011D746B |
-action_result.data.\*.obj.FieldValues.Impact | string | | Low |
 action_result.data.\*.obj.FieldValues.Impact_Valid | string | `md5` | 0ABE7B9E677D4A70BDC3BC5E9B19B258 |
 action_result.data.\*.obj.FieldValues.IncidentDetailSummary | string | | |
 action_result.data.\*.obj.FieldValues.IncidentDetailWorkflowTag | string | | |
 action_result.data.\*.obj.FieldValues.IncidentNetworkUserName | string | `user name` | KCho Jkollman |
-action_result.data.\*.obj.FieldValues.IncidentNumber | numeric | | 11093 11114 |
 action_result.data.\*.obj.FieldValues.IsApprovalNeeded | string | | |
 action_result.data.\*.obj.FieldValues.IsDSMTaskExisted | boolean | | True False |
 action_result.data.\*.obj.FieldValues.IsInFinalState | string | | |
@@ -144,7 +157,7 @@ action_result.data.\*.obj.FieldValues.IsRelatedIncidentUpdate | string | | |
 action_result.data.\*.obj.FieldValues.IsReportedByAlternateContact | boolean | | True False |
 action_result.data.\*.obj.FieldValues.IsResolvedByMaster | string | | |
 action_result.data.\*.obj.FieldValues.IsUnRead | string | | |
-action_result.data.\*.obj.FieldValues.IsVIP | boolean | | |
+action_result.data.\*.obj.FieldValues.IsVIP | boolean | | True False |
 action_result.data.\*.obj.FieldValues.IsWorkAround | boolean | | True False |
 action_result.data.\*.obj.FieldValues.KnowledgeLink | string | | |
 action_result.data.\*.obj.FieldValues.KnowledgeLink_Category | string | | |
@@ -183,7 +196,6 @@ action_result.data.\*.obj.FieldValues.ProfileLink_Category | string | | Employee
 action_result.data.\*.obj.FieldValues.ProfileLink_RecID | string | `md5` | 470CB45210464576A5B65977675352FB 7610BC8E033C47DDAD59441DFA2DE533 |
 action_result.data.\*.obj.FieldValues.ProgressBarPosition | string | | 3 |
 action_result.data.\*.obj.FieldValues.ReadOnly | boolean | | True False |
-action_result.data.\*.obj.FieldValues.RecId | string | `ivanti ticket id` | TESTB4544F6B4D6580F3DE802CCDTEST TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.obj.FieldValues.ReportedBy | string | | |
 action_result.data.\*.obj.FieldValues.ReportingOrgUnitID | string | | Sales and Marketing GMI |
 action_result.data.\*.obj.FieldValues.ReportingOrgUnitID_Valid | string | `md5` | 6F80EC02F27E4CC49531D1877DE5DB5B 4A05123D660F408997A4FEE714DAD111 |
@@ -206,7 +218,6 @@ action_result.data.\*.obj.FieldValues.SLALink | string | | |
 action_result.data.\*.obj.FieldValues.SLALink_Category | string | | |
 action_result.data.\*.obj.FieldValues.SLALink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.SendSurveyNotification | boolean | | True False |
-action_result.data.\*.obj.FieldValues.Service | string | | QA |
 action_result.data.\*.obj.FieldValues.ServiceOwnerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.obj.FieldValues.ServiceReqLink | string | | |
 action_result.data.\*.obj.FieldValues.ServiceReqLink_Category | string | | |
@@ -215,16 +226,12 @@ action_result.data.\*.obj.FieldValues.Service_Valid | string | `md5` | ECAE04DE8
 action_result.data.\*.obj.FieldValues.SocialTextHeader | string | | Incident 11093: The system is down Incident 11114: Automated playbook ticket |
 action_result.data.\*.obj.FieldValues.Source | string | | Phone |
 action_result.data.\*.obj.FieldValues.Source_Valid | string | `md5` | EF789CE160E742F99623DBB4D29C045C |
-action_result.data.\*.obj.FieldValues.Status | string | | Active |
 action_result.data.\*.obj.FieldValues.Status_Valid | string | `md5` | EAB221009EE34AB4BC1D14A42ED099AA |
 action_result.data.\*.obj.FieldValues.Subcategory | string | | |
 action_result.data.\*.obj.FieldValues.Subcategory_Valid | string | | |
-action_result.data.\*.obj.FieldValues.Subject | string | | The system is down Automated playbook ticket |
-action_result.data.\*.obj.FieldValues.Symptom | string | | BSOD Created during an automated test |
 action_result.data.\*.obj.FieldValues.TeamManagerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.obj.FieldValues.TotalTimeSpent | string | | |
 action_result.data.\*.obj.FieldValues.TypeOfIncident | string | | Failure |
-action_result.data.\*.obj.FieldValues.Urgency | string | | Low |
 action_result.data.\*.obj.FieldValues.Urgency_Valid | string | `md5` | 320F22CAA2984C87B06AEFD3DE6FFBBF |
 action_result.data.\*.obj.FieldValues.ViewType | string | | |
 action_result.data.\*.obj.FieldValues.WaitingEscLink | string | | |
@@ -232,17 +239,25 @@ action_result.data.\*.obj.FieldValues.WaitingEscLink_Category | string | | |
 action_result.data.\*.obj.FieldValues.WaitingEscLink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.helpdesk_Priority | string | | |
 action_result.data.\*.obj.FieldValues.helpdesk_Priority_Valid | string | | |
-action_result.data.\*.obj.FieldValues.ivnt_RequestforInformationorData | boolean | | |
+action_result.data.\*.obj.FieldValues.ivnt_RequestforInformationorData | boolean | | True False |
 action_result.data.\*.obj.FieldValues.ivnt_TeamsUserDetailsLink | string | | |
 action_result.data.\*.obj.FieldValues.ivnt_TeamsUserDetailsLink_Category | string | | |
 action_result.data.\*.obj.FieldValues.ivnt_TeamsUserDetailsLink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.ivnt_UpdateRFI | string | | |
+action_result.data.\*.obj.FieldValues.IncidentNumber | numeric | | 11093 11114 |
+action_result.data.\*.obj.FieldValues.RecId | string | `ivanti ticket id` | TESTB4544F6B4D6580F3DE802CCDTEST TEST496809F64204942D64E734F2TEST |
+action_result.data.\*.obj.FieldValues.Category | string | | Performance |
+action_result.data.\*.obj.FieldValues.Impact | string | | Low |
+action_result.data.\*.obj.FieldValues.Service | string | | QA |
+action_result.data.\*.obj.FieldValues.Status | string | | Active |
+action_result.data.\*.obj.FieldValues.Subject | string | | The system is down Automated playbook ticket |
+action_result.data.\*.obj.FieldValues.Symptom | string | | BSOD Created during an automated test |
+action_result.data.\*.obj.FieldValues.Urgency | string | | Low |
 action_result.data.\*.obj.RecID | string | `md5` `ivanti ticket id` | C19CB4544F6B4D6580F3DE802CCD5B0C TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.obj.TableRef | string | | Incident# |
 action_result.data.\*.recId | string | `md5` | C19CB4544F6B4D6580F3DE802CCD5B0C TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.status | string | | Success |
 action_result.summary.created_ticket_id | string | `md5` | C19CB4544F6B4D6580F3DE802CCD5B0C TEST496809F64204942D64E734F2TEST |
-action_result.message | string | | Created ticket id: TEST496809F64204942D64E734F2TEST |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -253,7 +268,7 @@ Update a ticket
 Type: **generic** <br>
 Read only: **False**
 
-The <b>fields</b> parameter takes a JSON dictionary containing fields and values that can be updated with this action. For example:<br>{<br> "Impact": "High"<br> "Urgency": "Medium"<br>}</pre><br><br>The <b>attachment</b> parameter takes a vault ID.
+Supply fields as a JSON object, an attachment as a vault ID, or both.
 
 #### Action Parameters
 
@@ -267,11 +282,11 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.attachment | string | `vault id` | 9c57c7fb93738de7f1dbefd718464fade8c1d1e9 |
-action_result.parameter.fields | string | | {"Impact": "Low", "Urgency": "Low"} {"Urgency": "High", "Impact": "High"} |
-action_result.parameter.id | string | `ivanti ticket id` | 6AB67785E4A547C4A6E5F024E703468D TEST496809F64204942D64E734F2TEST |
-action_result.data.\*.exceptionReason | string | | |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.id | string | `ivanti ticket id` | |
+action_result.parameter.fields | string | | |
+action_result.parameter.attachment | string | `vault id` | |
 action_result.data.\*.obj.Alias | string | | |
 action_result.data.\*.obj.BusinessObjectName | string | | Incident |
 action_result.data.\*.obj.FieldValues.ActualCategory | string | | Connectivity Performance |
@@ -287,7 +302,6 @@ action_result.data.\*.obj.FieldValues.AlternateContactPhone | string | | |
 action_result.data.\*.obj.FieldValues.ApprovalStatus | string | | |
 action_result.data.\*.obj.FieldValues.Approver | string | | |
 action_result.data.\*.obj.FieldValues.Approver_Valid | string | | |
-action_result.data.\*.obj.FieldValues.Category | string | | Connectivity Performance |
 action_result.data.\*.obj.FieldValues.Category_Valid | string | `md5` | 601387668EAE4F09BB6D8DE4E922B2C7 EED0A6F2E7EC44229752AE20578F7DFD |
 action_result.data.\*.obj.FieldValues.CauseCode | string | | |
 action_result.data.\*.obj.FieldValues.CauseCode_Valid | string | | |
@@ -320,12 +334,10 @@ action_result.data.\*.obj.FieldValues.HRCaseLink_Category | string | | |
 action_result.data.\*.obj.FieldValues.HRCaseLink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.HoursOfOperation | string | | Weekly HOP |
 action_result.data.\*.obj.FieldValues.HoursOfOperation_Valid | string | `md5` | FF57246B2E0047D193C1AEC1011D746B |
-action_result.data.\*.obj.FieldValues.Impact | string | | Low High |
 action_result.data.\*.obj.FieldValues.Impact_Valid | string | `md5` | 0ABE7B9E677D4A70BDC3BC5E9B19B258 C052472E5ADC45DB94624B6010F24B01 |
 action_result.data.\*.obj.FieldValues.IncidentDetailSummary | string | | |
 action_result.data.\*.obj.FieldValues.IncidentDetailWorkflowTag | string | | |
 action_result.data.\*.obj.FieldValues.IncidentNetworkUserName | string | `user name` | TSplunk JTest |
-action_result.data.\*.obj.FieldValues.IncidentNumber | numeric | | 11092 11114 |
 action_result.data.\*.obj.FieldValues.IsApprovalNeeded | string | | |
 action_result.data.\*.obj.FieldValues.IsDSMTaskExisted | boolean | | True False |
 action_result.data.\*.obj.FieldValues.IsInFinalState | string | | |
@@ -338,7 +350,7 @@ action_result.data.\*.obj.FieldValues.IsRelatedIncidentUpdate | string | | |
 action_result.data.\*.obj.FieldValues.IsReportedByAlternateContact | boolean | | True False |
 action_result.data.\*.obj.FieldValues.IsResolvedByMaster | string | | |
 action_result.data.\*.obj.FieldValues.IsUnRead | string | | |
-action_result.data.\*.obj.FieldValues.IsVIP | boolean | | |
+action_result.data.\*.obj.FieldValues.IsVIP | boolean | | True False |
 action_result.data.\*.obj.FieldValues.IsWorkAround | boolean | | True False |
 action_result.data.\*.obj.FieldValues.KnowledgeLink | string | | |
 action_result.data.\*.obj.FieldValues.KnowledgeLink_Category | string | | |
@@ -377,7 +389,6 @@ action_result.data.\*.obj.FieldValues.ProfileLink_Category | string | | Employee
 action_result.data.\*.obj.FieldValues.ProfileLink_RecID | string | `md5` | 7A671B4E5AB54E2FB76EFEC807E52369 7610BC8E033C47DDAD59441DFA2DE533 |
 action_result.data.\*.obj.FieldValues.ProgressBarPosition | string | | 3 |
 action_result.data.\*.obj.FieldValues.ReadOnly | boolean | | True False |
-action_result.data.\*.obj.FieldValues.RecId | string | `ivanti ticket id` | 6AB67785E4A547C4A6E5F024E703468D TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.obj.FieldValues.ReportedBy | string | | |
 action_result.data.\*.obj.FieldValues.ReportingOrgUnitID | string | | GMI |
 action_result.data.\*.obj.FieldValues.ReportingOrgUnitID_Valid | string | `md5` | 4A05123D660F408997A4FEE714DAD111 |
@@ -400,7 +411,6 @@ action_result.data.\*.obj.FieldValues.SLALink | string | | |
 action_result.data.\*.obj.FieldValues.SLALink_Category | string | | |
 action_result.data.\*.obj.FieldValues.SLALink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.SendSurveyNotification | boolean | | True False |
-action_result.data.\*.obj.FieldValues.Service | string | | Employee Development QA |
 action_result.data.\*.obj.FieldValues.ServiceOwnerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.obj.FieldValues.ServiceReqLink | string | | |
 action_result.data.\*.obj.FieldValues.ServiceReqLink_Category | string | | |
@@ -409,16 +419,12 @@ action_result.data.\*.obj.FieldValues.Service_Valid | string | `md5` | 4CF86080F
 action_result.data.\*.obj.FieldValues.SocialTextHeader | string | | Incident 11092: Received generic error while running test Incident 11114: Automated playbook ticket |
 action_result.data.\*.obj.FieldValues.Source | string | | Phone |
 action_result.data.\*.obj.FieldValues.Source_Valid | string | `md5` | EF789CE160E742F99623DBB4D29C045C |
-action_result.data.\*.obj.FieldValues.Status | string | | Active |
 action_result.data.\*.obj.FieldValues.Status_Valid | string | `md5` | EAB221009EE34AB4BC1D14A42ED099AA |
 action_result.data.\*.obj.FieldValues.Subcategory | string | | |
 action_result.data.\*.obj.FieldValues.Subcategory_Valid | string | | |
-action_result.data.\*.obj.FieldValues.Subject | string | | Received generic error while running test Automated playbook ticket |
-action_result.data.\*.obj.FieldValues.Symptom | string | | Had to restart server multiple times Created during an automated test |
 action_result.data.\*.obj.FieldValues.TeamManagerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.obj.FieldValues.TotalTimeSpent | string | | |
 action_result.data.\*.obj.FieldValues.TypeOfIncident | string | | Failure |
-action_result.data.\*.obj.FieldValues.Urgency | string | | Low High |
 action_result.data.\*.obj.FieldValues.Urgency_Valid | string | `md5` | 320F22CAA2984C87B06AEFD3DE6FFBBF 6E4077D3FB6C44AA9DE3493422A27DC2 |
 action_result.data.\*.obj.FieldValues.ViewType | string | | |
 action_result.data.\*.obj.FieldValues.WaitingEscLink | string | `md5` | a2b21eb4891011e7810d0637ea1a00ce 390c144798ea11e7810e0637ea1a00ce |
@@ -426,28 +432,36 @@ action_result.data.\*.obj.FieldValues.WaitingEscLink_Category | string | | Frs_d
 action_result.data.\*.obj.FieldValues.WaitingEscLink_RecID | string | `md5` | a2b21eb4891011e7810d0637ea1a00ce 390c144798ea11e7810e0637ea1a00ce |
 action_result.data.\*.obj.FieldValues.helpdesk_Priority | string | | |
 action_result.data.\*.obj.FieldValues.helpdesk_Priority_Valid | string | | |
-action_result.data.\*.obj.FieldValues.ivnt_RequestforInformationorData | boolean | | |
+action_result.data.\*.obj.FieldValues.ivnt_RequestforInformationorData | boolean | | True False |
 action_result.data.\*.obj.FieldValues.ivnt_TeamsUserDetailsLink | string | | |
 action_result.data.\*.obj.FieldValues.ivnt_TeamsUserDetailsLink_Category | string | | |
 action_result.data.\*.obj.FieldValues.ivnt_TeamsUserDetailsLink_RecID | string | | |
 action_result.data.\*.obj.FieldValues.ivnt_UpdateRFI | string | | |
+action_result.data.\*.obj.FieldValues.Category | string | | Connectivity Performance |
+action_result.data.\*.obj.FieldValues.Impact | string | | Low High |
+action_result.data.\*.obj.FieldValues.IncidentNumber | numeric | | 11092 11114 |
+action_result.data.\*.obj.FieldValues.RecId | string | `ivanti ticket id` | 6AB67785E4A547C4A6E5F024E703468D TEST496809F64204942D64E734F2TEST |
+action_result.data.\*.obj.FieldValues.Service | string | | Employee Development QA |
+action_result.data.\*.obj.FieldValues.Status | string | | Active |
+action_result.data.\*.obj.FieldValues.Subject | string | | Received generic error while running test Automated playbook ticket |
+action_result.data.\*.obj.FieldValues.Symptom | string | | Had to restart server multiple times Created during an automated test |
+action_result.data.\*.obj.FieldValues.Urgency | string | | Low High |
 action_result.data.\*.obj.RecID | string | `md5` `ivanti ticket id` | 6AB67785E4A547C4A6E5F024E703468D TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.obj.TableRef | string | | Incident# |
+action_result.data.\*.exceptionReason | string | | |
 action_result.data.\*.recId | string | `ivanti ticket id` | 6AB67785E4A547C4A6E5F024E703468D TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.status | string | | Success |
-action_result.summary | string | | |
-action_result.message | string | | Ticket successfully updated |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'run query'
 
-Search for a text in resources
+Search for incidents
 
 Type: **investigate** <br>
 Read only: **True**
 
-The <b>query_dict</b> parameter takes a JSON dictionary with each key representing a field in an event to query. See the <b>LogQueryFilterTypeEnum</b> section of the <b>LogRhythm® SOAP API Reference Guide</b> for a list of event fields that can be queried.<br><br>This action requires one of the parameters to run.
+Supply date bounds, a JSON object of incident field names and values to match, or both.
 
 #### Action Parameters
 
@@ -461,10 +475,11 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.from_date | string | | 2017-08-24 00:00:00 |
-action_result.parameter.query_dict | string | | {"Impact": "High"} {"RecId": "TEST496809F64204942D64E734F2TEST"} |
-action_result.parameter.to_date | string | | 2017-08-24 23:59:59 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.from_date | string | | |
+action_result.parameter.to_date | string | | |
+action_result.parameter.query_dict | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.Alias | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.BusinessObjectName | string | | Incident |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ActualCategory | string | | Accident Report Performance |
@@ -480,7 +495,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ApprovalStatus | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Approver | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Approver_Valid | string | `md5` | AA6902A4045D45CEBD4B4500CA2E9DE2 |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Category | string | | Accident Report Performance |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Category_Valid | string | `md5` | 4DD2E152416D407D9611AB2BA3813A84 EED0A6F2E7EC44229752AE20578F7DFD |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.CauseCode | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.CauseCode_Valid | string | | |
@@ -513,12 +527,10 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.HRCaseLink_RecID | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.HoursOfOperation | string | | Weekly HOP |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.HoursOfOperation_Valid | string | `md5` | FF57246B2E0047D193C1AEC1011D746B |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Impact | string | | High Low |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Impact_Valid | string | `md5` | C052472E5ADC45DB94624B6010F24B01 0ABE7B9E677D4A70BDC3BC5E9B19B258 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IncidentDetailSummary | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IncidentDetailWorkflowTag | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IncidentNetworkUserName | string | `user name` | JTest JSplunk |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IncidentNumber | numeric | | 11095 11114 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsApprovalNeeded | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsDSMTaskExisted | boolean | | True False |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsInFinalState | string | | |
@@ -531,7 +543,7 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsReportedByAlternateContact | boolean | | True False |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsResolvedByMaster | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsUnRead | string | | |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsVIP | boolean | | |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsVIP | boolean | | True False |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IsWorkAround | boolean | | True False |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.KnowledgeLink | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.KnowledgeLink_Category | string | | |
@@ -570,7 +582,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ProfileLink_RecID | string | `md5` | 5347D2886B8C47CE91016379BCB5C4D0 7610BC8E033C47DDAD59441DFA2DE533 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ProgressBarPosition | string | | 3 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ReadOnly | boolean | | True False |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.RecId | string | `md5` | 130C8962527F439E8B543C64D9AD65F5 TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ReportedBy | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ReportingOrgUnitID | string | | Sales and Marketing GMI |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ReportingOrgUnitID_Valid | string | `md5` | 6F80EC02F27E4CC49531D1877DE5DB5B 4A05123D660F408997A4FEE714DAD111 |
@@ -593,7 +604,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.SLALink_Category | string | | ServiceAgreement.SLA |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.SLALink_RecID | string | `md5` | 0FC69E9937854981AE9BAFBFE5A82EF7 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.SendSurveyNotification | boolean | | True False |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Service | string | | Data Service QA |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ServiceOwnerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ServiceReqLink | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ServiceReqLink_Category | string | | |
@@ -602,16 +612,12 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.SocialTextHeader | string | | Incident 11095: The system is down Incident 11114: Automated playbook ticket |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Source | string | | Phone |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Source_Valid | string | `md5` | EF789CE160E742F99623DBB4D29C045C |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Status | string | | Active |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Status_Valid | string | `md5` | EAB221009EE34AB4BC1D14A42ED099AA |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Subcategory | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Subcategory_Valid | string | | |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Subject | string | | The system is down Automated playbook ticket |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Symptom | string | | Browser windows are hanging Created during an automated test |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.TeamManagerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.TotalTimeSpent | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.TypeOfIncident | string | | Failure |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Urgency | string | | Low |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Urgency_Valid | string | `md5` | 320F22CAA2984C87B06AEFD3DE6FFBBF |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ViewType | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.WaitingEscLink | string | `md5` | 9f60f526891811e781040a1977a65b0f 390c144798ea11e7810e0637ea1a00ce |
@@ -619,35 +625,45 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.WaitingEscLink_RecID | string | `md5` | 9f60f526891811e781040a1977a65b0f 390c144798ea11e7810e0637ea1a00ce |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.helpdesk_Priority | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.helpdesk_Priority_Valid | string | | |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_RequestforInformationorData | boolean | | |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_RequestforInformationorData | boolean | | True False |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_TeamsUserDetailsLink | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_TeamsUserDetailsLink_Category | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_TeamsUserDetailsLink_RecID | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_UpdateRFI | string | | |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.IncidentNumber | numeric | | 11095 11114 |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Subject | string | | The system is down Automated playbook ticket |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Symptom | string | | Browser windows are hanging Created during an automated test |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Service | string | | Data Service QA |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Category | string | | Accident Report Performance |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Impact | string | | High Low |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Urgency | string | | Low |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Status | string | | Active |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.RecId | string | `md5` | 130C8962527F439E8B543C64D9AD65F5 TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.RecID | string | `md5` | 130C8962527F439E8B543C64D9AD65F5 TEST496809F64204942D64E734F2TEST |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.TableRef | string | | Incident# |
 action_result.data.\*.status | string | | Success |
 action_result.summary.num_tickets | numeric | | 8 1 |
-action_result.message | string | | Num tickets: 1 |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'on poll'
 
-Ingest latest tickets
+Ingest latest tickets.
 
 Type: **ingest** <br>
 Read only: **True**
+
+Callback action for the on_poll ingest functionality
 
 #### Action Parameters
 
 PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
-**container_id** | optional | Parameter ignored in this app | numeric | |
-**start_time** | optional | Parameter ignored in this app | numeric | |
-**end_time** | optional | Parameter ignored in this app | numeric | |
-**container_count** | optional | Parameter ignored in this app | numeric | |
-**artifact_count** | optional | Parameter ignored in this app | numeric | |
+**start_time** | optional | Start of time range, in epoch time (milliseconds). | numeric | |
+**end_time** | optional | End of time range, in epoch time (milliseconds). | numeric | |
+**container_count** | optional | Maximum number of container records to query for. | numeric | |
+**artifact_count** | optional | Maximum number of artifact records to query for. | numeric | |
+**container_id** | optional | Comma-separated list of container IDs to limit the ingestion to. | string | |
 
 #### Action Output
 
@@ -670,8 +686,9 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.user | string | | phantom.admin |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.user | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.Alias | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.BusinessObjectName | string | | Employee |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.AccessListOrgUnit | string | | |
@@ -701,7 +718,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Department_Sync | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Department_Valid | string | `md5` | AC7D378CA5FE4120A05BECDA78B303D0 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Disabled | boolean | | True False |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.DisplayName | string | | Splunk Test Dev-Phantom Admin |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Emp_LoginId | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.EmployeeInformation | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.EmployeeLocation | string | | Northern Europe |
@@ -763,7 +779,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LockDate | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LockType | string | | 0 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginAttemptCount | numeric | | 0 |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginID | string | | splunk.user phantom.admin |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginId_Name | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ManagerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ManagerLink | string | `md5` | D8E9ECB03001437492B3BE453EDCBEE6 |
@@ -792,7 +807,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Phone2Ext | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Prefix | string | | Mr. |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Prefix_Valid | string | `md5` | 3093148DD1974CFDB33245DA7CAE547B |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.PrimaryEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.PrimaryPhone | string | | +1 719.531.5007 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ProfileID | string | | LPlumber |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ReadOnly | string | | |
@@ -851,11 +865,13 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_WorkOrderlink | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_WorkOrderlink_Category | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_WorkOrderlink_RecID | string | | |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginID | string | | splunk.user phantom.admin |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.DisplayName | string | | Splunk Test Dev-Phantom Admin |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.PrimaryEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.RecID | string | `ivanti user id` | 81DE81FA404A457BA482CB97F45CE71D 5DDFF41179744225B9CE0F226263206A |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.TableRef | string | | Employee# |
 action_result.data.\*.status | string | | Success |
 action_result.summary.user_rec_id | string | `md5` | 5DDFF41179744225B9CE0F226263206A |
-action_result.message | string | | User rec id: 5DDFF41179744225B9CE0F226263206A |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -874,7 +890,8 @@ No parameters are required for this action
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
+action_result.status | string | | success failure |
+action_result.message | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.Alias | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.BusinessObjectName | string | | Employee |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.AccessListOrgUnit | string | | |
@@ -904,7 +921,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Department_Sync | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Department_Valid | string | `md5` | AC7D378CA5FE4120A05BECDA78B303D0 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Disabled | boolean | | True False |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.DisplayName | string | | Splunk Test |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Emp_LoginId | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.EmployeeInformation | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.EmployeeLocation | string | | Northern Europe |
@@ -966,7 +982,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LockDate | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LockType | string | | 0 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginAttemptCount | numeric | | 0 |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginID | string | | admin.splunk |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginId_Name | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ManagerEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ManagerLink | string | `md5` | D8E9ECB03001437492B3BE453EDCBEE6 |
@@ -995,7 +1010,6 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Phone2Ext | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Prefix | string | | Mr. |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.Prefix_Valid | string | `md5` | 3093148DD1974CFDB33245DA7CAE547B |
-action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.PrimaryEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.PrimaryPhone | string | | +1 719.531.5007 |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ProfileID | string | | LPlumber |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ReadOnly | string | | |
@@ -1054,11 +1068,52 @@ action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusin
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_WorkOrderlink | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_WorkOrderlink_Category | string | | |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.ivnt_WorkOrderlink_RecID | string | | |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.LoginID | string | | admin.splunk |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.DisplayName | string | | Splunk Test |
+action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.FieldValues.PrimaryEmail | string | `email` | test@phantom.us |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.RecID | string | `ivanti user id` | 81DE81FA404A457BA482CB97F45CE71D |
 action_result.data.\*.objList.ArrayOfWebServiceBusinessObject.\*.WebServiceBusinessObject.\*.TableRef | string | | Employee# |
 action_result.data.\*.status | string | | Success |
 action_result.summary.num_users | numeric | | 167 |
-action_result.message | string | | Num users: 167 |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'make request'
+
+make request
+
+Type: **generic** <br>
+Read only: **False**
+
+'make request' action for the app. Used to handle arbitrary HTTP requests with the app's asset
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**http_method** | required | The HTTP method to use for the request. | string | |
+**endpoint** | required | The endpoint to send the request to. | string | |
+**headers** | optional | The headers to send with the request (JSON object). An example is {'Content-Type': 'application/json'} | string | |
+**query_parameters** | optional | Parameters to append to the URL (JSON object or query string). An example is ?key=value&key2=value2 | string | |
+**body** | optional | The body to send with the request (JSON object). An example is {'key': 'value', 'key2': 'value2'} | string | |
+**timeout** | optional | The timeout for the request in seconds. | numeric | |
+**verify_ssl** | optional | Whether to verify the SSL certificate. Default is True. | boolean | |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.http_method | string | | |
+action_result.parameter.endpoint | string | | |
+action_result.parameter.headers | string | | |
+action_result.parameter.query_parameters | string | | |
+action_result.parameter.body | string | | |
+action_result.parameter.timeout | numeric | | |
+action_result.parameter.verify_ssl | boolean | | |
+action_result.data.\*.status_code | numeric | | 200 404 500 |
+action_result.data.\*.response_body | string | | {"key": "value"} |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
