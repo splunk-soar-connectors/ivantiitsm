@@ -75,6 +75,8 @@ repos:
         language: python
         additional_dependencies: ["local-hooks"]
       - id: notice-file
+        # pip-licenses can pick a different license file when set iteration changes.
+        entry: env PYTHONHASHSEED=0 generate-notice
         language: python
         additional_dependencies: ["local-hooks"]
         args: ['.']
