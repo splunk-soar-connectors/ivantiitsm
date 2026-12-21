@@ -14,7 +14,7 @@
 import unittest
 from unittest import mock
 
-from ivantiitsm_xml_validation import LimitedXmlResponse, decode_xml_for_validation, reject_unsafe_xml_declarations
+from src.xml_validation import LimitedXmlResponse, decode_xml_for_validation, reject_unsafe_xml_declarations
 
 
 class XmlValidationTest(unittest.TestCase):
