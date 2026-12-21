@@ -19,8 +19,10 @@ from urllib.request import Request
 
 import httpx2
 import pytest
+from soar_sdk.asset_state import AssetState
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import MakeRequestParams, OnPollParams
+from suds.sudsobject import Factory
 
 from src import app as connector
 from src.soap import HttpAuthenticated, LimitedHttpTransport, SearchRule, clean_response
@@ -136,3 +138,82 @@ def test_soap_transport_reports_html_instead_of_parsing_it(monkeypatch):
     with pytest.raises(ActionFailure, match="HTML page instead of the SOAP service description"):
         LimitedHttpTransport().u2open(Request("https://ivanti.test/ServiceAPI/FRSHEATIntegration.asmx?wsdl"))
     assert response.closed
+
+
+def test_registered_query_failure_keeps_resolved_parameters(monkeypatch):
+    record_result = Mock()
+    monkeypatch.setattr(connector.app.actions_manager, "add_result", record_result)
+    params = connector.RunQueryParams(query_dict="[]", from_date="2026-01-01 00:00:00")
+
+    assert not connector.run_query(params, asset=Mock())
+    result = record_result.call_args.args[0]
+    assert result.get_param()["query_dict"] == "[]"
+    assert result.get_param()["from_date"] == "2026-01-01 00:00:00"
+    assert "must be a JSON object" in result.get_message()
+
+
+def test_registered_get_user_keeps_explicit_null_id(monkeypatch):
+    record_result = Mock()
+    monkeypatch.setattr(connector.app.actions_manager, "add_result", record_result)
+    asset = Mock()
+    response = {
+        "status": "Success",
+        "objList": {"ArrayOfWebServiceBusinessObject": [{"WebServiceBusinessObject": [{"RecID": None, "FieldValues": {"LoginID": "user"}}]}]},
+    }
+    asset.soap.return_value.search.return_value = response
+
+    assert connector.get_user(connector.GetUserParams(user="user"), asset=asset)
+    result = record_result.call_args.args[0]
+    assert result.get_data() == [response]
+    assert result.get_summary() == {"user_rec_id": None}
+
+
+def test_business_object_fields_keep_literal_nan_but_remove_numeric_nan():
+    fields = Factory.object("WebServiceFieldValues")
+    fields.WebServiceFieldValue = []
+    for name, value in (("Subject", "NaN"), ("Cost", float("nan"))):
+        field = Factory.object("WebServiceFieldValue")
+        field.Name = name
+        field.Value = value
+        fields.WebServiceFieldValue.append(field)
+    assert clean_response(fields) == {"Subject": "NaN", "Cost": None}
+
+
+@pytest.mark.parametrize("malformed,save_ok", [(True, True), (False, False), (False, True)])
+def test_poll_only_advances_checkpoint_after_saving_all_artifacts(monkeypatch, malformed, save_ok):
+    asset = Mock()
+    backend = Mock()
+    backend.load_state.return_value = {"ingest": {"last_time": "2026-01-01 01:02:03"}}
+    asset.ingest_state = AssetState(backend, "ingest", "1", encrypted=False)
+    groups = [{"WebServiceBusinessObject": [{"RecID": "ticket-id", "FieldValues": {"Subject": "Valid", "Symptom": "Details"}}]}]
+    if malformed:
+        groups.append({"WebServiceBusinessObject": []})
+    asset.soap.return_value.search.return_value = {"objList": {"ArrayOfWebServiceBusinessObject": groups}}
+    monkeypatch.setattr(connector.app, "_asset", asset, raising=False)
+    manager = connector.app.actions_manager
+    monkeypatch.setattr(manager, "add_result", Mock())
+    monkeypatch.setattr(manager, "save_container", Mock(return_value=(True, "Saved", 42)))
+    save_artifacts = Mock(return_value=(save_ok, "Saved" if save_ok else "No artifact saved", [43] if save_ok else []))
+    monkeypatch.setattr(manager, "save_artifacts", save_artifacts)
+
+    success = not malformed and save_ok
+    assert connector.on_poll(OnPollParams()) == success
+    artifact = save_artifacts.call_args.args[0][0]
+    assert artifact["container_id"] == 42
+    assert artifact["source_data_identifier"] == "ticket-id"
+    assert artifact["run_automation"]
+    if success:
+        backend.save_state.assert_called_once()
+    else:
+        backend.save_state.assert_not_called()
+
+
+def test_make_request_rejects_unadvertised_method_before_creating_client(monkeypatch):
+    asset = Mock()
+    create_client = Mock()
+    monkeypatch.setattr(connector.httpx2, "Client", create_client)
+    param = MakeRequestParams(http_method="TRACE", endpoint="/api/rest/attachment")
+
+    with pytest.raises(ActionFailure, match="Choose GET"):
+        connector.make_request.__wrapped__(param, asset)
+    create_client.assert_not_called()

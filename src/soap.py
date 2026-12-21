@@ -72,18 +72,30 @@ class SearchRule(NamedTuple):
     join: str = "AND"
 
 
-def clean_response(value: Any) -> Any:
+def clean_response(value: Any, *, business_field: bool = False) -> Any:
     if hasattr(value, "__keylist__"):
         value = asdict(value)
         if fields := value.get("WebServiceFieldValue"):
-            value = {field.Name: field.Value for field in fields}
+            return {
+                field.Name: clean_response(field.Value, business_field=True)
+                for field in fields
+                if field.Name.casefold() not in SENSITIVE_RESPONSE_FIELDS
+            }
     if isinstance(value, dict):
-        return {key: clean_response(child) for key, child in value.items() if key.casefold() not in SENSITIVE_RESPONSE_FIELDS}
+        return {
+            key: clean_response(child, business_field=business_field)
+            for key, child in value.items()
+            if key.casefold() not in SENSITIVE_RESPONSE_FIELDS
+        }
     if isinstance(value, list):
-        return [clean_response(child) for child in value]
+        return [clean_response(child, business_field=business_field) for child in value]
     if isinstance(value, datetime):
         return value.strftime(TIME_FORMAT)
-    if isinstance(value, str | float) and str(value).strip().casefold() in {"nan", "+nan", "-nan"}:
+    if (isinstance(value, float) or (isinstance(value, str) and not business_field)) and str(value).strip().casefold() in {
+        "nan",
+        "+nan",
+        "-nan",
+    }:
         return None
     return value
 

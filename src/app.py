@@ -82,6 +82,10 @@ def result_for(param: Params, output: ActionOutput | None, message: str, summary
     return result
 
 
+def failed_result(param: Params, error: ActionFailure) -> ActionResult:
+    return ActionResult(False, error.message, param.model_dump(exclude_unset=True))
+
+
 class CreateTicketParams(Params):
     summary: str = Param(description="Summary")
     description: str = Param(description="Description")
@@ -107,13 +111,15 @@ def create_ticket(param: CreateTicketParams, soar: SOARClient, asset: Asset):
         ("Category", param.category),
         ("ProfileLink", param.customer),
     ]
-    if param.fields:
-        fields.extend(parse_object(param.fields, "fields").items())
-
-    soap = asset.soap()
-    response = soap.write_ticket("Create", fields)
-    if not (ticket_id := response.get("recId")):
-        raise ActionFailure("ITSM did not return the created ticket ID")
+    try:
+        if param.fields:
+            fields.extend(parse_object(param.fields, "fields").items())
+        soap = asset.soap()
+        response = soap.write_ticket("Create", fields)
+        if not (ticket_id := response.get("recId")):
+            raise ActionFailure("ITSM did not return the created ticket ID")
+    except ActionFailure as exc:
+        return failed_result(param, exc)
     result = result_for(
         param, CreateTicketOutput.model_validate(response), f"Created ticket id: {ticket_id}", CreateTicketSummary(created_ticket_id=ticket_id)
     )
@@ -137,12 +143,14 @@ class UpdateTicketParams(Params):
     output_class=UpdateTicketOutput,
 )
 def update_ticket(param: UpdateTicketParams, soar: SOARClient, asset: Asset):
-    if not (param.fields or param.attachment):
-        raise ActionFailure("This action requires either the fields or attachment parameter")
-
-    fields = parse_object(param.fields, "fields") if param.fields else None
-    soap = asset.soap()
-    response = soap.write_ticket("Update", list(fields.items()), param.id) if fields is not None else None
+    try:
+        if not (param.fields or param.attachment):
+            raise ActionFailure("This action requires either the fields or attachment parameter")
+        fields = parse_object(param.fields, "fields") if param.fields else None
+        soap = asset.soap()
+        response = soap.write_ticket("Update", list(fields.items()), param.id) if fields is not None else None
+    except ActionFailure as exc:
+        return failed_result(param, exc)
     output = UpdateTicketOutput.model_validate(response) if response else None
     result = result_for(param, output, "Ticket successfully updated")
     if param.attachment:
@@ -168,18 +176,19 @@ class RunQueryParams(Params):
     summary_type=RunQuerySummary,
 )
 def run_query(param: RunQueryParams, asset: Asset):
-    if not (param.from_date or param.to_date or param.query_dict):
-        raise ActionFailure("Must include one of query_dict, from_date, or to_date parameters")
-
-    rules = []
-    if param.from_date:
-        rules.append(SearchRule("CreatedDateTime", param.from_date, ">"))
-    if param.to_date:
-        rules.append(SearchRule("CreatedDateTime", param.to_date, "<"))
-    if param.query_dict:
-        rules.extend(SearchRule(field, value) for field, value in parse_object(param.query_dict, "query_dict").items())
-
-    response = asset.soap().search("Incident", rules)
+    try:
+        if not (param.from_date or param.to_date or param.query_dict):
+            raise ActionFailure("Must include one of query_dict, from_date, or to_date parameters")
+        rules = []
+        if param.from_date:
+            rules.append(SearchRule("CreatedDateTime", param.from_date, ">"))
+        if param.to_date:
+            rules.append(SearchRule("CreatedDateTime", param.to_date, "<"))
+        if param.query_dict:
+            rules.extend(SearchRule(field, value) for field, value in parse_object(param.query_dict, "query_dict").items())
+        response = asset.soap().search("Incident", rules)
+    except ActionFailure as exc:
+        return failed_result(param, exc)
     count = len(record_groups(response))
     return result_for(param, RunQueryOutput.model_validate(response), f"Num tickets: {count}", RunQuerySummary(num_tickets=count))
 
@@ -195,7 +204,7 @@ TICKET_CEF_TYPES = {
 
 
 @app.on_poll()
-def on_poll(param: OnPollParams, asset: Asset) -> Iterator[Container | Artifact]:
+def on_poll(param: OnPollParams, asset: Asset) -> Iterator[Container]:
     """Ingest latest tickets."""
     poll_end = datetime.now(UTC)
     manual = param.is_manual_poll()
@@ -210,7 +219,7 @@ def on_poll(param: OnPollParams, asset: Asset) -> Iterator[Container | Artifact]
             if not legacy.get("first_run", True):
                 checkpoint = legacy.get("last_time")
         start_time = (
-            datetime.strptime(checkpoint, TIME_FORMAT) - timedelta(seconds=1)
+            datetime.strptime(checkpoint, TIME_FORMAT).replace(tzinfo=UTC) - timedelta(seconds=1)
             if checkpoint
             else poll_end - timedelta(days=asset.first_scheduled_ingestion_span)
         )
@@ -226,14 +235,22 @@ def on_poll(param: OnPollParams, asset: Asset) -> Iterator[Container | Artifact]
             failed_tickets += 1
             continue
 
-        yield Container(name=ticket["Subject"], description=ticket["Symptom"], source_data_identifier=ticket_id)
-        yield Artifact(
+        container = Container(name=ticket["Subject"], description=ticket["Symptom"], source_data_identifier=ticket_id)
+        yield container
+        # The SDK assigns the container ID before resuming the generator. Persist each
+        # artifact now so a failed poll still retains the artifacts from valid tickets.
+        artifact = Artifact(
             label="ticket",
             name="Ticket Fields",
             source_data_identifier=ticket_id,
+            container_id=container.container_id,
+            run_automation=True,
             cef={key: value for key, value in ticket.items() if value is not None},
             cef_types=TICKET_CEF_TYPES,
         )
+        save_result = app.actions_manager.save_artifacts([artifact.to_dict()])
+        if save_result is not None and not save_result[0]:
+            raise ActionFailure(f"Failed to save artifacts: {save_result[1]}")
 
     if failed_tickets:
         raise ActionFailure(f"Failed to ingest {failed_tickets} Ivanti ticket(s); the polling checkpoint was not advanced")
@@ -254,7 +271,10 @@ class GetUserParams(Params):
 )
 def get_user(param: GetUserParams, asset: Asset):
     rules = [SearchRule(field, param.user, join="OR") for field in ("DisplayName", "LoginID", "PrimaryEmail")]
-    response = asset.soap().search("Employee", rules)
+    try:
+        response = asset.soap().search("Employee", rules)
+    except ActionFailure as exc:
+        return failed_result(param, exc)
     groups = record_groups(response)
     records = groups[0].get("WebServiceBusinessObject") or [] if groups else []
     user_id = records[0].get("RecID", "N/A") if records else "N/A"
@@ -269,7 +289,10 @@ def get_user(param: GetUserParams, asset: Asset):
     summary_type=ListUsersSummary,
 )
 def list_users(param: Params, asset: Asset):
-    response = asset.soap().search("Employee")
+    try:
+        response = asset.soap().search("Employee")
+    except ActionFailure as exc:
+        return failed_result(param, exc)
     count = len(record_groups(response))
     return result_for(param, ListUsersOutput.model_validate(response), f"Num users: {count}", ListUsersSummary(num_users=count))
 
@@ -304,6 +327,9 @@ def rest_url(base_url: str, endpoint: str) -> str:
 def make_request(param: MakeRequestParams, asset: Asset) -> MakeRequestOutput:
     if not asset.rest_api_key:
         raise ActionFailure("Configure the asset's REST API key to use make request")
+    method = param.http_method.upper()
+    if method not in {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"}:
+        raise ActionFailure("Choose GET, POST, PUT, DELETE, PATCH, HEAD, or OPTIONS")
     url = rest_url(asset.url, param.endpoint)
     try:
         headers = httpx2.Headers(parse_object(param.headers, "headers") if param.headers else {})
@@ -319,7 +345,7 @@ def make_request(param: MakeRequestParams, asset: Asset) -> MakeRequestOutput:
             timeout=param.timeout if param.timeout is not None else 30,
             follow_redirects=False,
         ) as client:
-            request = client.build_request(param.http_method, url, headers=headers, json=body)
+            request = client.build_request(method, url, headers=headers, json=body)
             if query:
                 request.url = request.url.copy_merge_params(query)
             response = client.send(request)

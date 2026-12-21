@@ -603,7 +603,7 @@ class GetUserOutput(SoapOutput):
 
 
 class GetUserSummary(ActionOutput):
-    user_rec_id: str = OutputField(cef_types=["md5"])
+    user_rec_id: str | None = OutputField(cef_types=["md5"])
 
 
 class ListedUserRecord(SoapOutput):
