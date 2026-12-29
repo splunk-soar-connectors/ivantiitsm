@@ -14,20 +14,41 @@
 import unittest
 from unittest import mock
 
-from ivantiitsm_xml_validation import LimitedXmlResponse, decode_xml_for_validation, reject_unsafe_xml_declarations
+from ivantiitsm_xml_validation import (
+    LimitedXmlResponse,
+    decode_xml_for_validation,
+    reject_unsafe_xml_declarations,
+)
 
 
 class XmlValidationTest(unittest.TestCase):
     def test_recognizes_xml_encodings(self):
         xml = "<?xml version='1.0'?><response/>"
-        encodings = ("utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be")
+        encodings = (
+            "utf-8",
+            "utf-8-sig",
+            "utf-16",
+            "utf-16-le",
+            "utf-16-be",
+            "utf-32",
+            "utf-32-le",
+            "utf-32-be",
+        )
         for encoding in encodings:
             with self.subTest(encoding=encoding):
                 self.assertEqual(decode_xml_for_validation(xml.encode(encoding)), xml)
 
     def test_rejects_encoded_dtds(self):
         xml = "<?xml version='1.0'?><!DOCTYPE r [<!ENTITY a 'value'>]><r attr='&a;'/>"
-        encodings = ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be")
+        encodings = (
+            "utf-8",
+            "utf-16",
+            "utf-16-le",
+            "utf-16-be",
+            "utf-32",
+            "utf-32-le",
+            "utf-32-be",
+        )
         for encoding in encodings:
             with self.subTest(encoding=encoding), self.assertRaises(ValueError):
                 reject_unsafe_xml_declarations(xml.encode(encoding))

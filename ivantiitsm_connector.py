@@ -121,33 +121,48 @@ class HeatConnector(BaseConnector):
                 **client_options,
             )
 
-            ret_val, response = self._make_soap_call(action_result, "Connect", (self._username, self._password, self._tenant, "Admin"))
+            ret_val, response = self._make_soap_call(
+                action_result, "Connect", (self._username, self._password, self._tenant, "Admin")
+            )
             if not ret_val:
                 return ret_val
 
             self._session_key = response["sessionKey"]
 
         except Exception as e:
-            return action_result.set_status(phantom.APP_ERROR, "Could not connect to the ITSM API endpoint", e)
+            return action_result.set_status(
+                phantom.APP_ERROR, "Could not connect to the ITSM API endpoint", e
+            )
 
         return phantom.APP_SUCCESS
 
     def _make_soap_call(self, action_result, method, soap_args=()):
         if not hasattr(self._client.service, method):
-            return RetVal(action_result.set_status(phantom.APP_ERROR, f"Could not find given method {method}"), None)
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR, f"Could not find given method {method}"
+                ),
+                None,
+            )
 
         soap_call = getattr(self._client.service, method)
 
         try:
             response = soap_call(*soap_args)
         except Exception as e:
-            return RetVal(action_result.set_status(phantom.APP_ERROR, "SOAP call to ITSM failed", e), None)
+            return RetVal(
+                action_result.set_status(phantom.APP_ERROR, "SOAP call to ITSM failed", e), None
+            )
 
         return True, self._strip_sensitive_fields(self._suds_to_dict(response))
 
     def _strip_sensitive_fields(self, value):
         if isinstance(value, dict):
-            return {key: self._strip_sensitive_fields(child) for key, child in value.items() if key.casefold() not in SENSITIVE_RESPONSE_FIELDS}
+            return {
+                key: self._strip_sensitive_fields(child)
+                for key, child in value.items()
+                if key.casefold() not in SENSITIVE_RESPONSE_FIELDS
+            }
         if isinstance(value, list):
             return [self._strip_sensitive_fields(child) for child in value]
         return value
@@ -196,9 +211,13 @@ class HeatConnector(BaseConnector):
         try:
             success, _, files_array = ph_rules.vault_info(vault_id=vault_id)
             if not success:
-                return action_result.set_status(phantom.APP_ERROR, f"Attach failed: {consts.HEAT_ERROR_FILE_NOT_IN_VAULT}")
+                return action_result.set_status(
+                    phantom.APP_ERROR, f"Attach failed: {consts.HEAT_ERROR_FILE_NOT_IN_VAULT}"
+                )
         except:
-            return action_result.set_status(phantom.APP_ERROR, f"Attach failed: {consts.HEAT_ERROR_FILE_NOT_IN_VAULT}")
+            return action_result.set_status(
+                phantom.APP_ERROR, f"Attach failed: {consts.HEAT_ERROR_FILE_NOT_IN_VAULT}"
+            )
 
         files_array = next(iter(files_array))
 
@@ -208,7 +227,9 @@ class HeatConnector(BaseConnector):
             with open(path, "rb") as f:
                 f64 = base64.b64encode(f.read())
         except Exception as e:
-            return action_result.set_status(phantom.APP_ERROR, f"Attach failed: Could not read vault file: {e!s}")
+            return action_result.set_status(
+                phantom.APP_ERROR, f"Attach failed: Could not read vault file: {e!s}"
+            )
 
         command_obj = self._client.factory.create("ObjectAttachmentCommandData")
         command_obj.ObjectType = "Incident#"
@@ -260,11 +281,17 @@ class HeatConnector(BaseConnector):
         poll_end_time = datetime.utcnow().strftime(consts.HEAT_TIME_FORMAT)
         update_checkpoint = not self.is_poll_now()
         if self.is_poll_now():
-            start_time = (datetime.utcnow() - timedelta(days=int(config["poll_now_ingestion_span"]))).strftime(consts.HEAT_TIME_FORMAT)
+            start_time = (
+                datetime.utcnow() - timedelta(days=int(config["poll_now_ingestion_span"]))
+            ).strftime(consts.HEAT_TIME_FORMAT)
         elif self._state.get("first_run", True):
-            start_time = (datetime.utcnow() - timedelta(days=int(config["first_scheduled_ingestion_span"]))).strftime(consts.HEAT_TIME_FORMAT)
+            start_time = (
+                datetime.utcnow() - timedelta(days=int(config["first_scheduled_ingestion_span"]))
+            ).strftime(consts.HEAT_TIME_FORMAT)
         else:
-            checkpoint = datetime.strptime(self._state["last_time"], consts.HEAT_TIME_FORMAT) - timedelta(seconds=1)
+            checkpoint = datetime.strptime(
+                self._state["last_time"], consts.HEAT_TIME_FORMAT
+            ) - timedelta(seconds=1)
             start_time = checkpoint.strftime(consts.HEAT_TIME_FORMAT)
 
         from_date_obj = self._client.factory.create("RuleClass")
@@ -382,7 +409,10 @@ class HeatConnector(BaseConnector):
         to_date = param.get("to_date")
 
         if not (query_dict or from_date or to_date):
-            return action_result.set_status(phantom.APP_ERROR, "Must include one of query_dict, from_date, or to_date parameters")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "Must include one of query_dict, from_date, or to_date parameters",
+            )
 
         rules = []
 
@@ -391,7 +421,9 @@ class HeatConnector(BaseConnector):
             from_date_obj._Condition = ">"
             from_date_obj._Join = "AND"
             from_date_obj._Field = "CreatedDateTime"
-            from_date_obj._Value = from_date  # datetime.strptime(from_date, consts.HEAT_TIME_FORMAT)
+            from_date_obj._Value = (
+                from_date  # datetime.strptime(from_date, consts.HEAT_TIME_FORMAT)
+            )
             rules.append(from_date_obj)
 
         if to_date:
@@ -406,10 +438,14 @@ class HeatConnector(BaseConnector):
             try:
                 query_dict = json.loads(query_dict)
             except Exception as e:
-                return action_result.set_status(phantom.APP_ERROR, f"Could not parse JSON from query_dict parameter: {e}")
+                return action_result.set_status(
+                    phantom.APP_ERROR, f"Could not parse JSON from query_dict parameter: {e}"
+                )
 
             if not isinstance(query_dict, dict):
-                return action_result.set_status(phantom.APP_ERROR, "Could not parse JSON from query_dict parameter")
+                return action_result.set_status(
+                    phantom.APP_ERROR, "Could not parse JSON from query_dict parameter"
+                )
 
             for k, v in query_dict.items():
                 rule_obj = self._client.factory.create("RuleClass")
@@ -501,10 +537,14 @@ class HeatConnector(BaseConnector):
             try:
                 fields_dict = json.loads(fields)
             except Exception as e:
-                return action_result.set_status(phantom.APP_ERROR, f"Could not parse JSON from query_dict parameter: {e}")
+                return action_result.set_status(
+                    phantom.APP_ERROR, f"Could not parse JSON from query_dict parameter: {e}"
+                )
 
             if not isinstance(fields_dict, dict):
-                return action_result.set_status(phantom.APP_ERROR, "Could not parse JSON from query_dict parameter")
+                return action_result.set_status(
+                    phantom.APP_ERROR, "Could not parse JSON from query_dict parameter"
+                )
 
             for field, value in fields_dict.items():
                 field_obj = self._client.factory.create("ObjectCommandDataFieldValue")
@@ -533,7 +573,10 @@ class HeatConnector(BaseConnector):
             return ret_val
 
         if response.get("status") == "Error":
-            return action_result.set_status(phantom.APP_ERROR, "Could not create the ticket: {}".format(response.get("exceptionReason")))
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "Could not create the ticket: {}".format(response.get("exceptionReason")),
+            )
 
         ticket_id = response["recId"]
         action_result.add_data(response)
@@ -561,16 +604,22 @@ class HeatConnector(BaseConnector):
         attachment = param.get("attachment")
 
         if not (fields or attachment):
-            return action_result.set_status(phantom.APP_ERROR, "This action requires either the fields or attachment parameter")
+            return action_result.set_status(
+                phantom.APP_ERROR, "This action requires either the fields or attachment parameter"
+            )
 
         if fields:
             try:
                 fields_dict = json.loads(fields)
             except Exception as e:
-                return action_result.set_status(phantom.APP_ERROR, f"Could not parse JSON from query_dict parameter: {e}")
+                return action_result.set_status(
+                    phantom.APP_ERROR, f"Could not parse JSON from query_dict parameter: {e}"
+                )
 
             if not isinstance(fields_dict, dict):
-                return action_result.set_status(phantom.APP_ERROR, "Could not parse JSON from query_dict parameter")
+                return action_result.set_status(
+                    phantom.APP_ERROR, "Could not parse JSON from query_dict parameter"
+                )
 
             field_objs = []
             for field, value in fields_dict.items():
@@ -601,7 +650,10 @@ class HeatConnector(BaseConnector):
                 return ret_val
 
             if response.get("status") == "Error":
-                return action_result.set_status(phantom.APP_ERROR, "Could not update the ticket: {}".format(response.get("exceptionReason")))
+                return action_result.set_status(
+                    phantom.APP_ERROR,
+                    "Could not update the ticket: {}".format(response.get("exceptionReason")),
+                )
 
             if response:
                 action_result.add_data(response)
