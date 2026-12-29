@@ -33,7 +33,6 @@ from suds.transport.http import HttpAuthenticated
 import ivantiitsm_consts as consts
 from ivantiitsm_xml_validation import LimitedXmlResponse, reject_unsafe_xml_declarations
 
-
 MAX_XML_RESPONSE_BYTES = 16 * 1024 * 1024
 SENSITIVE_RESPONSE_FIELDS = frozenset({"internalauthpasswd", "tempinternalauthpassword"})
 

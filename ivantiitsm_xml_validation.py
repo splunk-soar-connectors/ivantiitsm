@@ -16,7 +16,6 @@ from __future__ import annotations
 import codecs
 import re
 
-
 UNSAFE_XML_DECLARATION = re.compile(r"<!\s*(?:doctype|entity)\b", re.IGNORECASE)
 
 
