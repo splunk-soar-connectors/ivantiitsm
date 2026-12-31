@@ -4,7 +4,7 @@ Publisher: Splunk <br>
 Connector Version: 3.0.11 <br>
 Product Vendor: Ivanti <br>
 Product Name: ITSM <br>
-Minimum Product Version: 6.3.0
+Minimum Product Version: 7.0.0
 
 This app integrates with Ivanti ITSM to provide ingestion and several ticketing actions
 
