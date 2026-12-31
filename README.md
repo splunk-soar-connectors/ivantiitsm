@@ -1,7 +1,7 @@
 # Ivanti ITSM
 
 Publisher: Splunk <br>
-Connector Version: 3.0.11 <br>
+Connector Version: 3.0.12 <br>
 Product Vendor: Ivanti <br>
 Product Name: ITSM <br>
 Minimum Product Version: 7.0.0
