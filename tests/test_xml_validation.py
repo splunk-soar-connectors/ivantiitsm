@@ -36,7 +36,7 @@ class XmlValidationTest(unittest.TestCase):
         )
         for encoding in encodings:
             with self.subTest(encoding=encoding):
-                self.assertEqual(decode_xml_for_validation(xml.encode(encoding)), xml)
+                assert decode_xml_for_validation(xml.encode(encoding)) == xml
 
     def test_rejects_encoded_dtds(self):
         xml = "<?xml version='1.0'?><!DOCTYPE r [<!ENTITY a 'value'>]><r attr='&a;'/>"
