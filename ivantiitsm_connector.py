@@ -213,7 +213,7 @@ class HeatConnector(BaseConnector):
                 return action_result.set_status(
                     phantom.APP_ERROR, f"Attach failed: {consts.HEAT_ERROR_FILE_NOT_IN_VAULT}"
                 )
-        except:
+        except BaseException:
             return action_result.set_status(
                 phantom.APP_ERROR, f"Attach failed: {consts.HEAT_ERROR_FILE_NOT_IN_VAULT}"
             )
