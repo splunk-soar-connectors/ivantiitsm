@@ -1,4 +1,4 @@
-# File: ivantiitsm_consts.py
+# This source file is ivantiitsm_consts.py.
 #
 # Copyright (c) 2017-2026 Splunk Inc.
 #
